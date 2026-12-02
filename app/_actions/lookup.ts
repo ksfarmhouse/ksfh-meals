@@ -2,25 +2,16 @@
 //
 //   lookupMemberByName — case- and whitespace-insensitive match on fullName,
 //                        used by the public /find-id page.
-//   lookupMemberById   — strict 4-char ID match, used by /files to gate the
-//                        in-house file-server link. Returns the URL itself on
-//                        success; see the note on that function for why.
+//   lookupMemberById   — strict 4-char ID match, used by /files to hand out
+//                        the in-house file-server link. Returns the URL itself
+//                        on success; see the note on that function for why.
 
 "use server";
 
 import { z } from "zod";
 import { prisma } from "@/app/_lib/prisma";
 import { normalizeName } from "@/app/_lib/meals";
-import { env } from "@/app/_lib/env";
-
-// New members don't get the file-server link for now. Flip this to true to
-// give it back to them — it's the only change needed, the rest of the page
-// works the same for everyone.
-//
-// Deliberately NOT exported: this is a "use server" file, and Next only
-// allows async function exports from those. Exporting a constant here breaks
-// the build (and `tsc --noEmit` won't catch it — only `next build` will).
-const FILES_OPEN_TO_NEW_MEMBERS = false;
+import { buildVaultUrl } from "@/app/_lib/vaultLink";
 
 const NameSchema = z.object({
   name: z.string().min(1, "Name is required").max(120),
@@ -58,13 +49,20 @@ export type LookupIdResult =
   | { ok: true; id: string; fullName: string; filesUrl: string }
   | { ok: false; error: string };
 
-// Gates the in-house file-server link.
+// Hands out the in-house file-server link (built in app/_lib/vaultLink.ts):
+//
+//   Everyone → a signed copy of their ID and name, so the Vault knows who is
+//              uploading. It only works for 10 minutes.
+//   Actives  → also FILES_ACTIVE_KEY, which shows actives-only files. The
+//              Vault hides those from anyone who hasn't been unlocked.
+//
+// Hiding is the Vault's default, not something the new-member link asks for,
+// so there's nothing on that link to delete to see more.
 //
 // The URL is returned FROM HERE rather than rendered into the page, because
 // a URL handed to the browser up front sits in the public page source where
-// anyone can read it without entering an ID at all — which would make this
-// check decorative. Sending it only after the ID clears is what makes the
-// gate real.
+// anyone can read it without entering an ID at all. For the actives link
+// that would give the key away.
 export async function lookupMemberById(id: string): Promise<LookupIdResult> {
   const parsed = IdSchema.safeParse({ id });
   if (!parsed.success) {
@@ -76,11 +74,11 @@ export async function lookupMemberById(id: string): Promise<LookupIdResult> {
   });
   if (!m) return { ok: false, error: "User not found" };
 
-  if (!FILES_OPEN_TO_NEW_MEMBERS && m.houseStatus === "NewMember") {
-    // Deliberately vague — it doesn't announce that the reason is being a
-    // new member, so the message isn't a way to probe someone's status.
-    return { ok: false, error: "Cannot access files at this time." };
-  }
+  const filesUrl = buildVaultUrl({
+    id: m.id,
+    fullName: m.fullName,
+    isActive: m.houseStatus !== "NewMember",
+  });
 
-  return { ok: true, id: m.id, fullName: m.fullName, filesUrl: env.FILES_LAN_URL };
+  return { ok: true, id: m.id, fullName: m.fullName, filesUrl };
 }

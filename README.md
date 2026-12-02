@@ -274,6 +274,30 @@ allergies.
 > entry. That's a deliberate call for kitchen visibility, not an oversight — but
 > it's the thing to revisit first if the house ever wants this tightened.
 
+## Files (Study Vault link)
+
+`/files` asks for a member ID and returns a link to the in-house Study Vault
+(`app/_actions/lookup.ts`, built in `app/_lib/vaultLink.ts`). The link always
+goes to the Vault's `/api/unlock` route and carries:
+
+- **For everyone:** the member's ID and name, signed with
+  `FILES_MEMBER_SECRET` and good for 10 minutes. The Vault checks the
+  signature, saves the member in a cookie, and records them on every upload.
+  Editing the ID in the link breaks the signature, and an old or copied link
+  stops working after 10 minutes.
+- **For actives only:** `FILES_ACTIVE_KEY`, which saves a cookie that shows
+  files an admin has marked **Actives only**. New members don't get it, so the
+  Vault hides those files from them.
+
+`FILES_ACTIVE_KEY` must match `ACTIVE_KEY` and `FILES_MEMBER_SECRET` must match
+`MEMBER_SECRET` in the Vault's `.env.local`. Neither has a default because this
+repo is public. While `FILES_ACTIVE_KEY` is unset, actives-only files are hidden
+from all but Vault admins. While `FILES_MEMBER_SECRET` is unset, the Vault can't
+tell who anyone is, so nobody can upload. The URL is only returned after the ID
+check, never rendered into the page, so neither value is in the public page
+source. Which files count as actives-only is managed in the Vault (Admin →
+Files); see the Study Vault README.
+
 ## Extending the app
 
 Common changes and where to make them:

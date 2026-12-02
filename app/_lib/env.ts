@@ -7,8 +7,9 @@
 // a confusing runtime error (Prisma "DATABASE_URL not found", session
 // "SESSION_SECRET must be at least 32 chars", etc.).
 //
-// Optional vars (FILES_LAN_URL) get a sensible default, so adding one doesn't
-// take the site down until it's set in Vercel.
+// Optional vars (FILES_LAN_URL, FILES_ACTIVE_KEY, FILES_MEMBER_SECRET) either
+// get a sensible default or degrade gracefully, so adding one doesn't take
+// the site down until it's set in Vercel.
 
 import { z } from "zod";
 
@@ -24,6 +25,17 @@ const EnvSchema = z.object({
     .url()
     .optional()
     .default("http://192.168.1.153:8080/"),
+  // Must match ACTIVE_KEY in the Study Vault's .env.local. No default: this
+  // repo is public. While unset, actives get the same plain link as new
+  // members, so actives-only files stay hidden from everyone but Vault admins.
+  FILES_ACTIVE_KEY: z.string().min(1).optional(),
+  // Must match MEMBER_SECRET in the Study Vault's .env.local. Signs the member
+  // ID in the Vault link. While unset, the Vault can't tell who anyone is, so
+  // nobody can upload.
+  FILES_MEMBER_SECRET: z
+    .string()
+    .min(32, "FILES_MEMBER_SECRET must be at least 32 characters")
+    .optional(),
 });
 
 const parsed = EnvSchema.safeParse({
@@ -32,6 +44,8 @@ const parsed = EnvSchema.safeParse({
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
   SESSION_SECRET: process.env.SESSION_SECRET,
   FILES_LAN_URL: process.env.FILES_LAN_URL,
+  FILES_ACTIVE_KEY: process.env.FILES_ACTIVE_KEY || undefined,
+  FILES_MEMBER_SECRET: process.env.FILES_MEMBER_SECRET || undefined,
 });
 
 if (!parsed.success) {
