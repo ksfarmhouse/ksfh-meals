@@ -11,7 +11,7 @@ export default function FilesPage() {
     <div>
       <h1 className="fh-page-title">Files</h1>
       <p className="mb-4 text-sm">
-        Enter your member ID to reveal the link to the in-house files server.
+        Enter your member ID
       </p>
       <FilesForm />
     </div>
