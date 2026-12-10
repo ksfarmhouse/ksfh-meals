@@ -17,6 +17,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/app/_lib/prisma";
+import { isAdmin, NOT_ADMIN } from "@/app/_lib/adminGuard";
 import { defaultPlanForStatus, isActiveStatus } from "@/app/_lib/meals";
 
 const HouseStatus = z.enum(["NewMember", "InHouse", "OutOfHouse", "Alumni"]);
@@ -42,6 +43,8 @@ export type AddState =
   | null;
 
 export async function addMember(_prev: AddState, formData: FormData): Promise<AddState> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
   const parsed = NewMemberSchema.safeParse({
     id: formData.get("id"),
     firstName: formData.get("firstName"),
@@ -97,6 +100,8 @@ export type UpdateState =
 export async function updateMemberStatuses(
   updates: Array<{ id: string; houseStatus: HouseStatusT }>,
 ): Promise<UpdateState> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
   const parsed = UpdateSchema.safeParse({ updates });
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
@@ -157,6 +162,8 @@ export type RemoveState =
   | { ok: false; error: string };
 
 export async function removeMember(id: string): Promise<RemoveState> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
   const parsed = RemoveSchema.safeParse({ id });
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid ID" };

@@ -7,6 +7,7 @@
 
 "use server";
 
+import { createHash, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -54,6 +55,20 @@ function lockedRemainingMs(): number {
   return Math.max(0, lockedUntil - Date.now());
 }
 
+/// <summary>
+/// Compares a typed password to the real one in constant time, so response
+/// timing doesn't leak how close a guess was.
+/// </summary>
+/// <param name="given">The password that was typed.</param>
+/// <param name="actual">ADMIN_PASSWORD.</param>
+/// <returns>True if they match.</returns>
+function passwordMatches(given: string, actual: string): boolean {
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(actual).digest();
+
+  return timingSafeEqual(a, b);
+}
+
 export async function login(
   _prev: LoginState,
   formData: FormData,
@@ -74,7 +89,7 @@ export async function login(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  if (parsed.data.password !== env.ADMIN_PASSWORD) {
+  if (!passwordMatches(parsed.data.password, env.ADMIN_PASSWORD)) {
     recordFailure();
     await new Promise((r) => setTimeout(r, FAIL_DELAY_MS));
     return { ok: false, error: "Incorrect password" };

@@ -10,15 +10,15 @@
 //                         at the start of a semester / after a break.
 //   promoteNewMembers   — flips every NewMember to InHouse (after initiation).
 //
-// All three are admin-gated by middleware.ts: they're only called from pages
-// under /admin, so the action POST goes to an /admin URL and hits the
-// /admin/:path* matcher. The gate follows the CALLING page's URL, not where
-// this file happens to live.
+// All three check the admin session themselves (app/_lib/adminGuard.ts).
+// Server actions can be called with a direct POST, so middleware.ts alone
+// isn't enough to guard them.
 
 "use server";
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/app/_lib/prisma";
+import { isAdmin, NOT_ADMIN } from "@/app/_lib/adminGuard";
 import {
   LUNCH_SLOTS,
   DINNER_SLOTS,
@@ -51,6 +51,8 @@ export type BulkResult = { ok: true; message: string } | { ok: false; error: str
 // Everything happens inside one transaction — if any update fails, none
 // of them apply, so counts can't get partially stranded.
 export async function rolloverMeals(): Promise<BulkResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
   const members = await prisma.member.findMany({
     select: {
       id: true,
@@ -98,6 +100,8 @@ export async function rolloverMeals(): Promise<BulkResult> {
 // (OutOfHouse, Alumni) gets all-Out. Typically run at the start of a
 // semester or after the site comes back from a break.
 export async function resetMeals(): Promise<BulkResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
   const members = await prisma.member.findMany({
     select: { id: true, houseStatus: true },
   });
@@ -129,6 +133,8 @@ export async function resetMeals(): Promise<BulkResult> {
 // Run after initiation each semester. Their meal plans are unaffected because
 // NewMembers and InHouse members both default to eating all meals.
 export async function promoteNewMembers(): Promise<BulkResult> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
   const result = await prisma.member.updateMany({
     where: { houseStatus: "NewMember" },
     data: { houseStatus: "InHouse" },

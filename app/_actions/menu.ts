@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/app/_lib/prisma";
+import { isAdmin, NOT_ADMIN } from "@/app/_lib/adminGuard";
 
 const MenuSchema = z.object({
   lunch: z.array(z.string().max(120)).length(7),
@@ -21,6 +22,8 @@ export async function saveMenu(
   _prev: SaveMenuState,
   formData: FormData,
 ): Promise<SaveMenuState> {
+  if (!(await isAdmin())) return NOT_ADMIN;
+
   const lunch: string[] = [];
   for (let i = 0; i < 7; i++) {
     lunch.push(((formData.get(`lunch_${i}`) as string) ?? "").trim());
